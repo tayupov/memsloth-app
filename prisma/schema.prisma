@@ -1,0 +1,283 @@
+generator client {
+  provider        = "prisma-client-js"
+  output          = "../node_modules/.prisma/client"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  extensions = [uuid_ossp(map: "uuid-ossp", schema: "extensions"), vector]
+}
+
+model Workspace {
+  id           String                @id @default(cuid())
+  name         String
+  plan         Plan                  @default(FREE)
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+  integrations Integration[]
+  memories     Memory[]
+  rawDocuments RawDocument[]
+  memberships  WorkspaceMembership[]
+  invites      WorkspaceInvite[]
+  syncLogs     SyncLog[]
+  entities     Entity[]
+  clusters     MemoryCluster[]
+}
+
+model User {
+  id                  String                @id @default(cuid())
+  name                String?
+  email               String                @unique
+  emailVerified       DateTime?
+  image               String?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  accounts            Account[]
+  oauthCodes          OAuthCode[]
+  oauthTokens         OAuthToken[]
+  memberships         WorkspaceMembership[]
+  invitedMemberships  WorkspaceMembership[] @relation("InvitedBy")
+  sentInvites         WorkspaceInvite[]
+}
+
+model WorkspaceMembership {
+  id          String       @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        MemberRole   @default(MEMBER)
+  status      MemberStatus @default(ACTIVE)
+  invitedById String?
+  invitedAt   DateTime?
+  joinedAt    DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy   User?        @relation("InvitedBy", fields: [invitedById], references: [id])
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId])
+}
+
+model WorkspaceInvite {
+  id          String    @id @default(cuid())
+  email       String
+  workspaceId String
+  invitedById String
+  token       String    @unique @default(cuid())
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invitedBy   User      @relation(fields: [invitedById], references: [id])
+
+  @@unique([email, workspaceId])
+  @@index([token])
+}
+
+model OAuthClient {
+  id           String       @id @default(cuid())
+  clientId     String       @unique @default(cuid())
+  name         String?
+  redirectUris String[]
+  createdAt    DateTime     @default(now())
+
+  codes  OAuthCode[]
+  tokens OAuthToken[]
+}
+
+model OAuthCode {
+  id            String      @id @default(cuid())
+  code          String      @unique @default(cuid())
+  clientId      String
+  userId        String
+  redirectUri   String
+  codeChallenge String
+  expiresAt     DateTime
+  used          Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+
+  client OAuthClient @relation(fields: [clientId], references: [clientId])
+  user   User        @relation(fields: [userId], references: [id])
+}
+
+model OAuthToken {
+  id           String      @id @default(cuid())
+  accessToken  String      @unique @default(cuid())
+  refreshToken String      @unique @default(cuid())
+  clientId     String
+  userId       String
+  expiresAt    DateTime
+  createdAt    DateTime    @default(now())
+
+  client OAuthClient @relation(fields: [clientId], references: [clientId])
+  user   User        @relation(fields: [userId], references: [id])
+}
+
+model Integration {
+  id          String          @id @default(cuid())
+  type        IntegrationType
+  config      Json            @default("{}")
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  workspaceId String
+  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, type])
+}
+
+model RawDocument {
+  id            String            @id @default(cuid())
+  sourceType    String
+  sourceId      String
+  content       String
+  metadata      Json              @default("{}")
+  status        RawDocumentStatus @default(PENDING)
+  errorMessage  String?
+  createdAt     DateTime          @default(now())
+  processedAt   DateTime?
+  workspaceId   String
+  memorySources MemorySource[]
+  workspace     Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, sourceType, sourceId])
+}
+
+model Memory {
+  id          String                 @id @default(cuid())
+  content     String
+  tags        String[]
+  embedding   Unsupported("vector(1536)")?
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+  workspaceId String
+  clusterId   String?
+  workspace   Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  cluster     MemoryCluster?         @relation(fields: [clusterId], references: [id], onDelete: SetNull)
+  sources     MemorySource[]
+  entities    MemoryEntity[]
+
+  @@index([workspaceId])
+}
+
+model MemoryCluster {
+  id          String                      @id @default(cuid())
+  workspaceId String
+  label       String
+  description String?
+  centroid    Unsupported("vector(1536)")?
+  createdAt   DateTime                    @default(now())
+  updatedAt   DateTime                    @updatedAt
+  workspace   Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  memories    Memory[]
+
+  @@index([workspaceId])
+}
+
+model Entity {
+  id          String         @id @default(cuid())
+  workspaceId String
+  name        String
+  type        EntityType
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  memories    MemoryEntity[]
+
+  @@unique([workspaceId, name, type])
+  @@index([workspaceId, type])
+}
+
+model MemoryEntity {
+  id        String   @id @default(cuid())
+  memoryId  String
+  entityId  String
+  createdAt DateTime @default(now())
+  memory    Memory   @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  entity    Entity   @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@unique([memoryId, entityId])
+}
+
+model SyncLog {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sourceType    String
+  itemsFound    Int
+  itemsIngested Int
+  syncedAt      DateTime  @default(now())
+
+  @@index([workspaceId])
+}
+
+model MemorySource {
+  id            String      @id @default(cuid())
+  createdAt     DateTime    @default(now())
+  memoryId      String
+  rawDocumentId String
+  memory        Memory      @relation(fields: [memoryId], references: [id], onDelete: Cascade)
+  rawDocument   RawDocument @relation(fields: [rawDocumentId], references: [id], onDelete: Cascade)
+
+  @@unique([memoryId, rawDocumentId])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  userId            String
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+
+enum Plan {
+  FREE
+  TEAM
+}
+
+enum IntegrationType {
+  MCP_CLAUDE
+  GOOGLE_DRIVE
+  SLACK
+  NOTION
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum MemberStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum RawDocumentStatus {
+  PENDING
+  PROCESSING
+  DONE
+  ERROR
+}
+
+enum EntityType {
+  PERSON
+  PROJECT
+  COMPANY
+  TECHNOLOGY
+  LOCATION
+}

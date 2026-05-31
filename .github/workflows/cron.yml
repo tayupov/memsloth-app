@@ -1,0 +1,54 @@
+name: Scheduled cron jobs
+
+on:
+  schedule:
+    - cron: "0 * * * *"   # hourly
+  workflow_dispatch:
+
+jobs:
+  process:
+    name: Process pending documents
+    needs: [google-drive-sync, slack-sync, notion-sync]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/process
+        run: |
+          curl --fail-with-body -X GET "${{ vars.APP_URL }}/api/process" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+
+  clusters-rebuild:
+    name: Rebuild memory clusters
+    needs: [process]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/memories/clusters/rebuild
+        run: |
+          curl --fail-with-body -X GET "${{ vars.APP_URL }}/api/memories/clusters/rebuild" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+
+  google-drive-sync:
+    name: Google Drive sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/integrations/google-drive/sync
+        run: |
+          curl --fail-with-body -X GET "${{ vars.APP_URL }}/api/integrations/google-drive/sync" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+
+  slack-sync:
+    name: Slack sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/integrations/slack/sync
+        run: |
+          curl --fail-with-body -X GET "${{ vars.APP_URL }}/api/integrations/slack/sync" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
+
+  notion-sync:
+    name: Notion sync
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/integrations/notion/sync
+        run: |
+          curl --fail-with-body -X GET "${{ vars.APP_URL }}/api/integrations/notion/sync" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
