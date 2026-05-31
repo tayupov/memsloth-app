@@ -8,8 +8,7 @@ and exposes them to AI agents (Claude, Cursor, …) through a hosted
 context about your team — people, projects, decisions — without you pasting it in
 every time.
 
-Hosted at [app.memsloth.com](https://app.memsloth.com). This repository is the
-application itself, and can be self-hosted (see [Setup](#setup)).
+This repository is the application itself, and can be self-hosted (see [Setup](#setup)).
 
 > The marketing site ([memsloth.com](https://memsloth.com)) lives in a separate
 > repository.
